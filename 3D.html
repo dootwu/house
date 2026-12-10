@@ -733,6 +733,87 @@
       color: #64748b;
       font-size: 12.5px;
     }
+
+    /* Touch Virtual Joystick (Mobile / Tablet) */
+    #touch-joy {
+      position: fixed;
+      left: 20px;
+      bottom: max(22px, env(safe-area-inset-bottom, 22px));
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.52);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(15, 23, 42, 0.16);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      z-index: 30;
+      display: none;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #touch-joy.visible {
+      display: block;
+    }
+
+    #touch-joy .joy-dir {
+      position: absolute;
+      font-size: 10px;
+      line-height: 1;
+      color: rgba(30, 41, 59, 0.45);
+      pointer-events: none;
+    }
+
+    #touch-joy .joy-n { top: 8px; left: 50%; transform: translateX(-50%); }
+    #touch-joy .joy-s { bottom: 8px; left: 50%; transform: translateX(-50%); }
+    #touch-joy .joy-w { left: 9px; top: 50%; transform: translateY(-50%); }
+    #touch-joy .joy-e { right: 9px; top: 50%; transform: translateY(-50%); }
+
+    #touch-joy-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 50%;
+      background: rgba(37, 99, 235, 0.86);
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+      pointer-events: none;
+      transition: transform 0.08s ease-out;
+    }
+
+    #touch-joy.dragging #touch-joy-knob {
+      transition: none;
+      background: rgba(29, 78, 216, 0.95);
+    }
+
+    @media (max-width: 768px) {
+      #panel {
+        width: min(304px, calc(100vw - 24px));
+        right: 12px;
+        top: 12px;
+        max-height: calc(100dvh - 24px);
+      }
+
+      #toggle-panel-btn {
+        right: 12px;
+        top: 12px;
+        padding: 9px 13px;
+        font-size: 13px;
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+      }
+
+      #footer {
+        display: none;
+      }
+    }
   </style>
   <script type="importmap">
 {
@@ -749,6 +830,13 @@
   <div id="furn-float-tag"></div>
   <div id="save-toast"></div>
   <div id="hover-tip"></div>
+  <div id="touch-joy" aria-label="虛擬移動搖桿">
+    <span class="joy-dir joy-n">▲</span>
+    <span class="joy-dir joy-s">▼</span>
+    <span class="joy-dir joy-w">◀</span>
+    <span class="joy-dir joy-e">▶</span>
+    <div id="touch-joy-knob"></div>
+  </div>
   <div id="cloud-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cloud-modal-title">
     <div id="cloud-modal">
       <div class="cloud-modal-head">
@@ -780,6 +868,7 @@
     <label class="toggle-row"><input type="checkbox" id="chk-labels" /> 空間標註</label>
     <label class="toggle-row"><input type="checkbox" id="chk-lintels" checked /> 門楣上方牆面 (215~305cm)</label>
     <label class="toggle-row"><input type="checkbox" id="chk-grid" /> 100cm 參考格線</label>
+    <label class="toggle-row"><input type="checkbox" id="chk-joy" /> 螢幕虛擬搖桿（觸控移動）</label>
     <div class="pop-title" style="margin-top:8px;padding-top:7px;border-top:1px solid #e2e8f0;">虹牌 450 水泥漆色號</div>
     <div class="paint-row">
       <button type="button" class="paint-btn active" data-paint="lily" onclick="setWallPaint('lily', this)"><span class="paint-chip" style="background:#f7f5ee;"></span>百合白</button>
@@ -3811,6 +3900,82 @@
     const moveDelta = new THREE.Vector3();
     const worldUp = new THREE.Vector3(0, 1, 0);
 
+    // ---- Mobile Touch Virtual Joystick & Responsive Panel ----
+    const touchJoyEl = document.getElementById('touch-joy');
+    const touchJoyKnob = document.getElementById('touch-joy-knob');
+    const chkJoy = document.getElementById('chk-joy');
+    const isTouchDevice = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints > 0);
+    let joyX = 0, joyY = 0, joyPointerId = null;
+
+    function setJoyVisible(show) {
+      touchJoyEl.classList.toggle('visible', !!show);
+      if (chkJoy) chkJoy.checked = !!show;
+      if (!show) {
+        joyX = 0; joyY = 0; joyPointerId = null;
+        touchJoyEl.classList.remove('dragging');
+        touchJoyKnob.style.transform = 'translate3d(0, 0, 0)';
+      }
+    }
+    setJoyVisible(isTouchDevice);
+    if (chkJoy) chkJoy.addEventListener('change', (e) => setJoyVisible(e.target.checked));
+
+    // Auto-collapse control panel on narrow mobile screens so 3D space is unobstructed
+    if (window.innerWidth <= 768) {
+      panel.style.display = 'none';
+      toggleBtn.style.display = 'block';
+    }
+
+    function updateJoyFromPointer(clientX, clientY) {
+      const rect = touchJoyEl.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const maxR = rect.width * 0.34;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      touchJoyKnob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      const nx = dx / maxR;
+      const ny = dy / maxR;
+      const mag = Math.hypot(nx, ny);
+      if (mag < 0.08) {
+        joyX = 0; joyY = 0;
+      } else {
+        joyX = nx; joyY = ny;
+      }
+    }
+
+    touchJoyEl.addEventListener('pointerdown', (e) => {
+      if (joyPointerId !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      joyPointerId = e.pointerId;
+      touchJoyEl.classList.add('dragging');
+      try { touchJoyEl.setPointerCapture(e.pointerId); } catch (_) { }
+      glideAnim = null;
+      updateJoyFromPointer(e.clientX, e.clientY);
+    });
+
+    touchJoyEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateJoyFromPointer(e.clientX, e.clientY);
+    });
+
+    function endJoyDrag(e) {
+      if (e && e.pointerId !== joyPointerId) return;
+      joyPointerId = null;
+      joyX = 0; joyY = 0;
+      touchJoyEl.classList.remove('dragging');
+      touchJoyKnob.style.transform = 'translate3d(0, 0, 0)';
+    }
+    touchJoyEl.addEventListener('pointerup', endJoyDrag);
+    touchJoyEl.addEventListener('pointercancel', endJoyDrag);
+
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
@@ -3824,8 +3989,9 @@
         if (glideAnim.t >= 1) glideAnim = null;
       }
 
-      // Keyboard movement (WASD / Arrows; Q & E disabled in grounded walkMode)
-      if (keysDown.size > 0) {
+      // Keyboard + Touch Virtual Joystick movement (Q & E disabled in grounded walkMode)
+      const hasJoyMove = (joyX !== 0 || joyY !== 0);
+      if (keysDown.size > 0 || hasJoyMove) {
         const fast = keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
         const speed = (walkMode ? 2.4 : 4.2) * (fast ? 2.0 : 1.0) * dt;
 
@@ -3844,9 +4010,15 @@
           if (keysDown.has('KeyE')) moveDelta.y += 1;
           if (keysDown.has('KeyQ')) moveDelta.y -= 1;
         }
+        if (hasJoyMove) {
+          moveDelta.addScaledVector(moveFwd, -joyY);
+          moveDelta.addScaledVector(moveRight, joyX);
+        }
 
-        if (moveDelta.lengthSq() > 0) {
-          moveDelta.normalize().multiplyScalar(speed);
+        const lenSq = moveDelta.lengthSq();
+        if (lenSq > 0) {
+          if (lenSq > 1 || !hasJoyMove) moveDelta.normalize();
+          moveDelta.multiplyScalar(speed);
           if (walkMode) {
             tryWalkMove(moveDelta.x, moveDelta.z);
           } else {
