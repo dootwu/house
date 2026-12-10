@@ -3774,7 +3774,7 @@
     document.getElementById('chk-snap').addEventListener('change', (e) => { snapEnabled = e.target.checked; });
     OPTION_IDS.forEach(id => document.getElementById(id).addEventListener('change', autoSaveToBrowser));
 
-    // Restore browser auto-saved state on load (falls back to legacy key if present)
+    // Restore browser auto-saved state immediately as fallback, then load latest cloud snapshot from Supabase
     try {
       const savedState = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
       if (savedState) {
@@ -3784,6 +3784,20 @@
         if (Array.isArray(legacy) && legacy.length) applyState({ furniture: legacy }, false);
       }
     } catch (_) { }
+
+    (async function loadLatestCloudSnapshotOnStartup() {
+      try {
+        const rows = await sbFetch('house_snapshots?select=id,label,data,created_at&order=created_at.desc&limit=1');
+        if (!Array.isArray(rows) || !rows[0] || !rows[0].data) return;
+        const latest = rows[0];
+        applyState(latest.data, true);
+        autoSaveToBrowser();
+        const namePart = latest.label ? `（${latest.label}）` : '';
+        showToast(`已載入最新雲端版本：${formatCloudTime(latest.created_at)}${namePart}`);
+      } catch (_) {
+        // Offline or unreachable: silently keep local auto-saved state
+      }
+    })();
 
     // Resize & Render Loop
     window.addEventListener('resize', () => {
