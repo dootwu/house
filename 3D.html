@@ -592,6 +592,147 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
+
+    /* Cloud Save / Restore Modal */
+    #cloud-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    #cloud-modal-backdrop.open {
+      display: flex;
+    }
+
+    #cloud-modal {
+      width: 100%;
+      max-width: 480px;
+      max-height: min(82vh, 620px);
+      background: #fff;
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-size: 13px;
+    }
+
+    .cloud-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+
+    .cloud-modal-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .cloud-modal-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cloud-save-bar {
+      display: flex;
+      gap: 6px;
+      padding: 12px 16px;
+      border-bottom: 1px solid #e2e8f0;
+      background: #fff;
+    }
+
+    .cloud-save-bar input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      color: #0f172a;
+      outline: none;
+    }
+
+    .cloud-save-bar input:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+    }
+
+    .cloud-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .cloud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #fff;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .cloud-row:hover {
+      border-color: #93c5fd;
+      background: #f8fafc;
+    }
+
+    .cloud-row-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .cloud-row-time {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .cloud-row-meta {
+      font-size: 11.5px;
+      color: #64748b;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cloud-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .cloud-row-actions button {
+      padding: 5px 9px;
+      font-size: 11.5px;
+    }
+
+    .cloud-status {
+      text-align: center;
+      padding: 28px 12px;
+      color: #64748b;
+      font-size: 12.5px;
+    }
   </style>
   <script type="importmap">
 {
@@ -608,6 +749,29 @@
   <div id="furn-float-tag"></div>
   <div id="save-toast"></div>
   <div id="hover-tip"></div>
+  <div id="cloud-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cloud-modal-title">
+    <div id="cloud-modal">
+      <div class="cloud-modal-head">
+        <div class="cloud-modal-title" id="cloud-modal-title">雲端存檔與版本還原</div>
+        <div class="cloud-modal-head-actions">
+          <button type="button" id="btn-cloud-refresh">重新整理</button>
+          <button type="button" id="btn-cloud-close" class="icon-btn" aria-label="關閉">
+            <svg viewBox="0 0 24 24">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="cloud-save-bar">
+        <input type="text" id="cloud-save-label" maxlength="120" placeholder="選填版本備註（例如：客廳沙發版本 A）" />
+        <button type="button" id="btn-cloud-save-confirm" class="btn-primary">儲存新版本</button>
+      </div>
+      <div id="cloud-list" class="cloud-list">
+        <div class="cloud-status">載入雲端版本中…</div>
+      </div>
+    </div>
+  </div>
   <input type="file" id="load-file-input" accept=".json,application/json" style="display:none;" />
   <button id="toggle-panel-btn">開啟控制面板</button>
 
@@ -628,19 +792,20 @@
     <div class="panel-head">
       <h1>白樓2璞域 B戶 3D</h1>
       <div class="head-icons">
-        <button id="btn-save" class="icon-btn"
-          data-tip="<b>另存檔案 (.json)</b><br>將目前配置另存為檔案（⌘/Ctrl + S）<br>編輯變更已自動儲存於本機瀏覽器">
+        <button id="btn-cloud-save" class="icon-btn"
+          data-tip="<b>雲端儲存 (Supabase)</b><br>將目前配置存成獨立時間版本（⌘/Ctrl + S）<br>編輯變更亦已自動暫存於本機瀏覽器">
           <svg viewBox="0 0 24 24">
-            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-            <polyline points="17 21 17 13 7 13 7 21" />
-            <polyline points="7 3 7 8 15 8" />
+            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+            <path d="M12 12v9" />
+            <path d="m16 16-4-4-4 4" />
           </svg>
         </button>
-        <button id="btn-load" class="icon-btn" data-tip="<b>讀取檔案 (.json)</b><br>匯入先前另存的家具配置檔">
+        <button id="btn-cloud-restore" class="icon-btn"
+          data-tip="<b>雲端版本還原</b><br>從資料庫選擇歷史時間版本還原、下載或刪除">
           <svg viewBox="0 0 24 24">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            <path d="M12 11v6" />
-            <path d="m9 14 3-3 3 3" />
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M12 7v5l4 2" />
           </svg>
         </button>
         <button id="btn-measure" class="icon-btn" data-tip="<b>兩點測距</b><br>點選地板、牆面或家具兩點量測距離">
@@ -3183,10 +3348,8 @@
       el.addEventListener('pointerdown', () => { hoverTipEl.style.display = 'none'; });
     });
 
-    // ---- Auto-save to Browser + Save As / Load File (.json) ----
+    // ---- Auto-save to Browser + Cloud Save / Restore ----
     const STATE_KEY = 'baolou2_b_state_v2';
-    const btnSave = document.getElementById('btn-save');
-    const btnLoad = document.getElementById('btn-load');
     const loadFileInput = document.getElementById('load-file-input');
     const saveToast = document.getElementById('save-toast');
     const OPTION_IDS = ['chk-labels', 'chk-lintels', 'chk-grid', 'chk-snap'];
@@ -3348,8 +3511,241 @@
       showToast(`已另存檔案：${defaultName}`);
     }
 
-    btnSave.onclick = saveAsFile;
-    btnLoad.onclick = () => loadFileInput.click();
+    // ---- Cloud Save & Version Restore (Supabase Postgres JSONB) ----
+    const SUPABASE_URL = 'https://vnxjlqwxodqgrsuxgzfd.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_u0NBRgiwBRIvJ3m1hu7Jvw_PxV4yydj';
+    const cloudBackdrop = document.getElementById('cloud-modal-backdrop');
+    const cloudListEl = document.getElementById('cloud-list');
+    const cloudLabelInput = document.getElementById('cloud-save-label');
+    const btnCloudSave = document.getElementById('btn-cloud-save');
+    const btnCloudRestore = document.getElementById('btn-cloud-restore');
+    const btnCloudSaveConfirm = document.getElementById('btn-cloud-save-confirm');
+    const btnCloudRefresh = document.getElementById('btn-cloud-refresh');
+    const btnCloudClose = document.getElementById('btn-cloud-close');
+
+    function formatCloudTime(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso || '');
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    async function sbFetch(path, options = {}) {
+      const headers = Object.assign(
+        {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          'Content-Type': 'application/json',
+        },
+        options.headers || {}
+      );
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, Object.assign({}, options, { headers }));
+      if (!res.ok) {
+        let detail = '';
+        try {
+          const errJson = await res.json();
+          detail = errJson.message || errJson.error || '';
+        } catch (_) { }
+        throw new Error(detail || `HTTP ${res.status}`);
+      }
+      if (res.status === 204) return null;
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    }
+
+    function openCloudModal(focusSaveInput = false) {
+      cloudBackdrop.classList.add('open');
+      loadCloudSnapshots();
+      if (focusSaveInput) {
+        setTimeout(() => cloudLabelInput.focus(), 40);
+      }
+    }
+
+    function closeCloudModal() {
+      cloudBackdrop.classList.remove('open');
+    }
+
+    async function loadCloudSnapshots() {
+      cloudListEl.innerHTML = '<div class="cloud-status">載入雲端版本中…</div>';
+      try {
+        const rows = await sbFetch('house_snapshots?select=id,label,furniture_count,created_at&order=created_at.desc&limit=50');
+        cloudListEl.innerHTML = '';
+        if (!Array.isArray(rows) || rows.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'cloud-status';
+          empty.textContent = '目前尚無雲端存檔，可在上方點擊「儲存新版本」建立第一筆紀錄。';
+          cloudListEl.appendChild(empty);
+          return;
+        }
+        rows.forEach((row) => {
+          const timeStr = formatCloudTime(row.created_at);
+          const item = document.createElement('div');
+          item.className = 'cloud-row';
+
+          const info = document.createElement('div');
+          info.className = 'cloud-row-info';
+
+          const timeEl = document.createElement('div');
+          timeEl.className = 'cloud-row-time';
+          timeEl.textContent = timeStr;
+
+          const metaEl = document.createElement('div');
+          metaEl.className = 'cloud-row-meta';
+          const countText = `${Number(row.furniture_count) || 0} 件家具`;
+          metaEl.textContent = row.label ? `${row.label}・${countText}` : countText;
+
+          info.appendChild(timeEl);
+          info.appendChild(metaEl);
+
+          const actions = document.createElement('div');
+          actions.className = 'cloud-row-actions';
+
+          const restoreBtn = document.createElement('button');
+          restoreBtn.type = 'button';
+          restoreBtn.className = 'btn-primary';
+          restoreBtn.textContent = '還原';
+          restoreBtn.onclick = () => restoreCloudSnapshot(row.id, timeStr, restoreBtn);
+
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.textContent = '下載';
+          dlBtn.onclick = () => downloadCloudSnapshot(row.id, row.created_at, dlBtn);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-danger';
+          delBtn.textContent = '刪除';
+          delBtn.onclick = () => deleteCloudSnapshot(row.id, timeStr, delBtn);
+
+          actions.appendChild(restoreBtn);
+          actions.appendChild(dlBtn);
+          actions.appendChild(delBtn);
+
+          item.appendChild(info);
+          item.appendChild(actions);
+          cloudListEl.appendChild(item);
+        });
+      } catch (err) {
+        cloudListEl.innerHTML = '';
+        const errDiv = document.createElement('div');
+        errDiv.className = 'cloud-status';
+        errDiv.style.color = '#dc2626';
+        errDiv.textContent = `無法載入雲端版本：${err.message || err}`;
+        cloudListEl.appendChild(errDiv);
+      }
+    }
+
+    async function saveSnapshotToCloud() {
+      autoSaveToBrowser();
+      const state = collectState();
+      const label = (cloudLabelInput.value || '').trim().slice(0, 120);
+      btnCloudSaveConfirm.disabled = true;
+      btnCloudSaveConfirm.textContent = '儲存中…';
+      try {
+        const inserted = await sbFetch('house_snapshots', {
+          method: 'POST',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({
+            label,
+            furniture_count: Array.isArray(state.furniture) ? state.furniture.length : 0,
+            data: state,
+          }),
+        });
+        const created = Array.isArray(inserted) && inserted[0] ? inserted[0] : null;
+        cloudLabelInput.value = '';
+        showToast(`已儲存至雲端：${created ? formatCloudTime(created.created_at) : '完成'}`);
+        await loadCloudSnapshots();
+      } catch (err) {
+        showToast(`雲端儲存失敗：${err.message || err}`);
+      } finally {
+        btnCloudSaveConfirm.disabled = false;
+        btnCloudSaveConfirm.textContent = '儲存新版本';
+      }
+    }
+
+    async function restoreCloudSnapshot(id, timeStr, btnEl) {
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = '載入中…';
+      }
+      try {
+        const rows = await sbFetch(`house_snapshots?id=eq.${encodeURIComponent(id)}&select=data,label,created_at`);
+        if (!Array.isArray(rows) || !rows[0] || !rows[0].data) {
+          throw new Error('找不到此版本資料');
+        }
+        applyState(rows[0].data, true);
+        autoSaveToBrowser();
+        closeCloudModal();
+        const namePart = rows[0].label ? `（${rows[0].label}）` : '';
+        showToast(`已還原雲端版本：${timeStr}${namePart}`);
+      } catch (err) {
+        showToast(`還原失敗：${err.message || err}`);
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = '還原';
+        }
+      }
+    }
+
+    async function downloadCloudSnapshot(id, iso, btnEl) {
+      if (btnEl) btnEl.disabled = true;
+      try {
+        const rows = await sbFetch(`house_snapshots?id=eq.${encodeURIComponent(id)}&select=data,created_at`);
+        if (!Array.isArray(rows) || !rows[0] || !rows[0].data) {
+          throw new Error('找不到此版本資料');
+        }
+        const d = new Date(rows[0].created_at || iso || Date.now());
+        const pad = (n) => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+        const filename = `白樓2璞域_B戶_雲端_${stamp}.json`;
+        const blob = new Blob([JSON.stringify(rows[0].data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`已下載：${filename}`);
+      } catch (err) {
+        showToast(`下載失敗：${err.message || err}`);
+      } finally {
+        if (btnEl) btnEl.disabled = false;
+      }
+    }
+
+    async function deleteCloudSnapshot(id, timeStr, btnEl) {
+      if (!confirm(`確定要刪除「${timeStr}」這個雲端版本嗎？`)) return;
+      if (btnEl) btnEl.disabled = true;
+      try {
+        await sbFetch(`house_snapshots?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
+        showToast(`已刪除版本：${timeStr}`);
+        await loadCloudSnapshots();
+      } catch (err) {
+        showToast(`刪除失敗：${err.message || err}`);
+        if (btnEl) btnEl.disabled = false;
+      }
+    }
+
+    btnCloudSave.onclick = () => openCloudModal(true);
+    btnCloudRestore.onclick = () => openCloudModal(false);
+    btnCloudSaveConfirm.onclick = saveSnapshotToCloud;
+    btnCloudRefresh.onclick = loadCloudSnapshots;
+    btnCloudClose.onclick = closeCloudModal;
+    cloudBackdrop.addEventListener('click', (e) => {
+      if (e.target === cloudBackdrop) closeCloudModal();
+    });
+    cloudLabelInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveSnapshotToCloud();
+      }
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && cloudBackdrop.classList.contains('open')) {
+        closeCloudModal();
+      }
+    });
     loadFileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -3371,7 +3767,7 @@
     window.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') {
         e.preventDefault();
-        saveAsFile();
+        openCloudModal(true);
       }
     });
 
